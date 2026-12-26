@@ -667,7 +667,9 @@
   ::-webkit-scrollbar-thumb { background:var(--border); border-radius:8px; }
   ::-webkit-scrollbar-thumb:hover { background:var(--text-faint); }
   @media (max-width:600px){ .edit-grid { grid-template-columns:repeat(2,1fr); } }
-#view-prices.drop-hover{outline:3px dashed var(--accent, #4472C4);outline-offset:6px;border-radius:10px}
+#priceDropOverlay{position:fixed;inset:0;z-index:9999;display:none;align-items:center;justify-content:center;text-align:center;background:rgba(31,78,120,.55);color:#fff;font-size:18px;line-height:1.5;pointer-events:none}
+#priceDropOverlay>div{border:3px dashed #fff;border-radius:18px;padding:36px 48px;background:rgba(0,0,0,.25);max-width:620px}
+#priceDropOverlay span{font-size:14px;opacity:.9}
 </style>
 </head>
 <body>
@@ -801,7 +803,7 @@
     <label class="btn-secondary" style="cursor:pointer;margin:0">Upload a price file (Excel, CSV, PDF, Word or text)
       <input type="file" id="priceFileInput" accept=".xlsx,.xls,.csv,.pdf,.docx,.txt" style="display:none" onchange="onPriceFileChosen(this.files && this.files[0]); this.value='';">
     </label>
-    <span class="hint" style="margin:0">or drag &amp; drop the file anywhere on this tab</span>
+    <span class="hint" style="margin:0">or drag &amp; drop the file anywhere on the website</span>
     <span id="priceFileStatus" class="hint" style="margin:0"></span>
   </div>
   <!-- Andika (23 Oct 2026): "enable our website to do the same way like you do here" - read invoice
@@ -4603,7 +4605,7 @@ const SECTION_HEADING_WORDS = new Set(["sayur","sayuran","buah","buahan","fruit"
 // what happened right under it - how many lines went to how many suppliers - and on a narrow screen
 // scrolls down to the cards (on a phone they appear far below the order box, easy to miss). If
 // anything fails, the reason is shown right there instead of the button seeming to do nothing.
-const SITE_VERSION = "22 Dec 2026";
+const SITE_VERSION = "26 Dec 2026";
 function runDistribute(){
   const st = document.getElementById('distributeStatus');
   const btn = document.getElementById('distributeBtn');
@@ -6976,21 +6978,35 @@ function previewInvoiceGroup(gi){
   const pv = document.getElementById('pricePreview'); if(pv && pv.scrollIntoView) pv.scrollIntoView({behavior: "smooth", block: "start"});
 }
 initInvoiceReader();
-// Drag & drop a price file (Excel/CSV/PDF/Word/text) or invoice photos anywhere on the Update Prices tab.
+// Drag & drop a price file (Excel/CSV/PDF/Word/text) or invoice photos on ANY tab of the website
+// (Andika 26 Dec 2026: "drag and drop the price list from supplier or from our product list pdf or
+// excel on any page"). The page jumps to Update Prices and reads the file there; nothing changes
+// until the preview is checked and Apply is clicked. The Edit Matrix import box keeps its own drop.
 (function(){
-  const view = document.getElementById('view-prices'); if(!view) return;
-  let depth = 0;
-  const on = e => { if(e.dataTransfer && [...(e.dataTransfer.types||[])].includes('Files')){ e.preventDefault(); view.classList.add('drop-hover'); } };
-  view.addEventListener('dragenter', e => { depth++; on(e); });
-  view.addEventListener('dragover', on);
-  view.addEventListener('dragleave', () => { depth = Math.max(0, depth - 1); if(!depth) view.classList.remove('drop-hover'); });
-  view.addEventListener('drop', e => {
-    depth = 0; view.classList.remove('drop-hover');
+  let depth = 0, overlay = null;
+  const isFiles = e => e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
+  const inOwnZone = e => !!(e.target && e.target.closest && e.target.closest('#matrixImportDrop'));
+  function show(v){
+    if(!overlay){
+      overlay = document.createElement('div'); overlay.id = 'priceDropOverlay'; overlay.className = 'no-copy';
+      overlay.innerHTML = '<div><div style="font-size:42px">⬇</div><b>Drop a price list here</b><br><span>Supplier price list or our product list (Excel, CSV, PDF, Word) - or invoice photos.<br>It opens in Update Prices; nothing changes until you check the preview and click Apply.</span></div>';
+      document.body.appendChild(overlay);
+    }
+    overlay.style.display = v ? 'flex' : 'none';
+  }
+  document.addEventListener('dragenter', e => { if(!isFiles(e) || inOwnZone(e)) return; depth++; e.preventDefault(); show(true); });
+  document.addEventListener('dragover', e => { if(!isFiles(e)) return; e.preventDefault(); if(inOwnZone(e)) show(false); });
+  document.addEventListener('dragleave', e => { if(!isFiles(e)) return; depth = Math.max(0, depth - 1); if(!depth) show(false); });
+  document.addEventListener('drop', e => {
+    depth = 0; show(false);
+    if(!isFiles(e) || inOwnZone(e)) return;
     const files = [...((e.dataTransfer && e.dataTransfer.files) || [])]; if(!files.length) return;
     e.preventDefault();
+    const tab = document.querySelector('.tab[data-view="prices"]'); if(tab && !tab.classList.contains('active')) tab.click();
     const imgs = files.filter(f => /^image\//.test(f.type));
     if(imgs.length && imgs.length === files.length){ onInvoiceFilesChosen(files); return; }
     onPriceFileChosen(files[0]);
+    const st = document.getElementById('priceFileStatus'); if(st && st.scrollIntoView) st.scrollIntoView({behavior: 'smooth', block: 'center'});
   });
 })();
 
